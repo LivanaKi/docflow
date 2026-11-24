@@ -12,6 +12,7 @@ import (
 
 	kafkapublisher "github.com/LivanaKi/docflow/internal/messaging/kafka"
 	"github.com/LivanaKi/docflow/internal/messaging/outbox"
+	"github.com/LivanaKi/docflow/internal/service"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/grpc/reflection"
 
@@ -41,7 +42,6 @@ func run() error {
 		return errors.New("DATABASE_URL is required")
 	}
 
-	// 1. Підключаємося до PostgreSQL.
 	pool, err := pgxpool.New(ctx, databaseURL)
 	if err != nil {
 		return err
@@ -54,17 +54,14 @@ func run() error {
 
 	log.Println("Connected to PostgreSQL")
 
-	// 2. Виконуємо міграцію.
 	if err := postgres.Migrate(ctx, pool); err != nil {
 		return err
 	}
 
 	log.Println("Database migration completed")
 
-	// 3. Створюємо Repository.
 	repository := postgres.New(pool)
 
-	// 4. Створюємо Kafka Publisher.
 	brokerAddress := os.Getenv("KAFKA_BROKER")
 	if brokerAddress == "" {
 		brokerAddress = "localhost:9092"
@@ -73,7 +70,6 @@ func run() error {
 	publisher := kafkapublisher.NewPublisher([]string{brokerAddress})
 	defer publisher.Close()
 
-	// 5. Запускаємо Outbox Relay.
 	relay := outbox.NewRelay(
 		repository,
 		publisher,
@@ -85,8 +81,8 @@ func run() error {
 
 	log.Println("Outbox relay started")
 
-	// 4. Створюємо gRPC API.
-	conversionServer := appgrpc.NewConversionServer(repository)
+	conversions := service.NewConversions(repository)
+	conversionServer := appgrpc.NewConversionServer(conversions)
 
 	server := grpc.NewServer()
 
@@ -97,7 +93,6 @@ func run() error {
 
 	reflection.Register(server)
 
-	// 5. Відкриваємо порт.
 	address := os.Getenv("GRPC_ADDR")
 	if address == "" {
 		address = ":50051"
