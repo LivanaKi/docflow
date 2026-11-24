@@ -140,7 +140,6 @@ func (r *Repository) PublishOutbox(ctx context.Context, limit int,
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	// Крок 1: вибрати і заблокувати пачку
 	rows, err := tx.Query(ctx,
 		`SELECT id, topic, key, payload FROM outbox
 		 WHERE published_at IS NULL
@@ -156,7 +155,6 @@ func (r *Repository) PublishOutbox(ctx context.Context, limit int,
 		msgs []domain.OutboxMessage
 	)
 
-	// Крок 2: прочитати рядки
 	for rows.Next() {
 		var (
 			id  int64
@@ -177,23 +175,19 @@ func (r *Repository) PublishOutbox(ctx context.Context, limit int,
 		return 0, fmt.Errorf("read outbox: %w", err)
 	}
 
-	// Крок 3: нічого відправляти — виходимо
 	if len(msgs) == 0 {
 		return 0, nil
 	}
 
-	// Крок 4: відправити в Kafka (функція прийшла параметром)
 	if err := publish(ctx, msgs); err != nil {
 		return 0, fmt.Errorf("publish: %w", err)
 	}
 
-	// Крок 5: позначити відправленими
 	_, err = tx.Exec(ctx, `UPDATE outbox SET published_at = now() WHERE id = ANY($1)`, ids)
 	if err != nil {
 		return 0, fmt.Errorf("mark published: %w", err)
 	}
 
-	// Крок 6: зафіксувати
 	err = tx.Commit(ctx)
 	if err != nil {
 		return 0, fmt.Errorf("commit: %w", err)
