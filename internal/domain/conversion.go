@@ -3,7 +3,6 @@
 package domain
 
 import (
-	"errors"
 	"fmt"
 	"net/url"
 	"strings"
@@ -17,12 +16,6 @@ const (
 	StatusProcessing Status = "processing"
 	StatusCompleted  Status = "completed"
 	StatusFailed     Status = "failed"
-)
-
-var (
-	ErrNotFound          = errors.New("conversion not found")
-	ErrInvalidInput      = errors.New("invalid input")
-	ErrInvalidTransition = errors.New("invalid status transition")
 )
 
 // map з порожньою структурою — ідіоматичний "set" у Go:
