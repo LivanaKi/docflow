@@ -6,45 +6,50 @@ import (
 	"time"
 
 	"github.com/LivanaKi/docflow/internal/domain"
-	"github.com/LivanaKi/docflow/internal/storage/postgres"
 )
 
 type Publisher interface {
 	Publish(ctx context.Context, messages []domain.OutboxMessage) error
 }
 
+// Store is what Relay needs from storage.
+type Store interface {
+	PublishOutbox(ctx context.Context, limit int,
+		publish func(context.Context, []domain.OutboxMessage) error) (int, error)
+}
+
 type Relay struct {
-	repository *postgres.Repository
-	publisher  Publisher
-	interval   time.Duration
-	batchSize  int
+	store     Store
+	publisher Publisher
+	interval  time.Duration
+	batchSize int
 }
 
 func NewRelay(
-	repository *postgres.Repository,
+	store Store,
 	publisher Publisher,
 	interval time.Duration,
 	batchSize int,
 ) *Relay {
 	return &Relay{
-		repository: repository,
-		publisher:  publisher,
-		interval:   interval,
-		batchSize:  batchSize,
+		store:     store,
+		publisher: publisher,
+		interval:  interval,
+		batchSize: batchSize,
 	}
 }
 
-func (r *Relay) Run(ctx context.Context) {
+func (r *Relay) Run(ctx context.Context) error {
 	ticker := time.NewTicker(r.interval)
 	defer ticker.Stop()
 
 	for {
 		select {
 		case <-ctx.Done():
-			return
+			return nil
 
 		case <-ticker.C:
-			_, err := r.repository.PublishOutbox(
+			_, err := r.store.PublishOutbox(
 				ctx,
 				r.batchSize,
 				r.publisher.Publish,

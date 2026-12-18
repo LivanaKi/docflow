@@ -14,6 +14,7 @@ import (
 	"github.com/LivanaKi/docflow/internal/messaging/outbox"
 	"github.com/LivanaKi/docflow/internal/service"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"golang.org/x/sync/errgroup"
 	"google.golang.org/grpc/reflection"
 
 	docflowv1 "github.com/LivanaKi/docflow/gen/docflow/v1"
@@ -77,10 +78,6 @@ func run() error {
 		100,
 	)
 
-	go relay.Run(ctx)
-
-	log.Println("Outbox relay started")
-
 	conversions := service.NewConversions(repository)
 	conversionServer := appgrpc.NewConversionServer(conversions)
 
@@ -104,24 +101,24 @@ func run() error {
 	}
 	defer listener.Close()
 
-	log.Printf("gRPC server listening on %s", address)
+	g, gctx := errgroup.WithContext(ctx)
 
-	serveErr := make(chan error, 1)
+	g.Go(func() error {
+		log.Printf("gRPC server listening on %s", address)
+		return server.Serve(listener)
+	})
 
-	go func() {
-		serveErr <- server.Serve(listener)
-	}()
+	g.Go(func() error {
+		log.Println("Outbox relay started")
+		return relay.Run(gctx)
+	})
 
-	select {
-	case <-ctx.Done():
-		log.Println("Shutting down gRPC server...")
+	g.Go(func() error {
+		<-gctx.Done()
+		log.Println("Shutting down...")
 		server.GracefulStop()
 		return nil
+	})
 
-	case err := <-serveErr:
-		if errors.Is(err, grpc.ErrServerStopped) {
-			return nil
-		}
-		return err
-	}
+	return g.Wait()
 }
