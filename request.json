@@ -1,0 +1,5 @@
+{
+  "source_url": "https://example.com/document.docx",
+  "target_format": "pdf",
+  "idempotency_key": "test-conversion-001"
+}
