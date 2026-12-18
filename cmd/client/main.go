@@ -38,7 +38,7 @@ func main() {
 	response, err := client.CreateConversion(ctx, &docflowv1.CreateConversionRequest{
 		SourceUrl:      "https://example.com/document.docx",
 		TargetFormat:   "pdf",
-		IdempotencyKey: "test-conversion-001",
+		IdempotencyKey: fmt.Sprintf("test-%d", time.Now().UnixNano()),
 	})
 	if err != nil {
 		log.Fatal(err)

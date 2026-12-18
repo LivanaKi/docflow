@@ -36,6 +36,20 @@ func (r *memRepo) CreateWithEvent(_ context.Context, c domain.Conversion, msg do
 	return c, nil
 }
 
+func (r *memRepo) UpdateStatus(_ context.Context, c domain.Conversion, from domain.Status) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	cur, ok := r.byID[c.ID]
+	if !ok {
+		return domain.ErrNotFound
+	}
+	if cur.Status != from {
+		return domain.ErrInvalidTransition // як WHERE status = $from → 0 рядків
+	}
+	r.byID[c.ID] = c
+	return nil
+}
+
 func (r *memRepo) Get(_ context.Context, id string) (domain.Conversion, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
